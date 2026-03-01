@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crypto Calculator</title>
+<style>
+body { font-family: Arial; padding: 20px; background: red; }
+.container { background: rgb(29, 223, 130); padding: 20px; border-radius: 10px; max-width: 700px; margin: auto; }
+textarea, input, select { width: 95%; margin: 10px 0; padding: 5px; }
+button { padding: 10px 15px; margin-right: 10px; }
+.encrypt-btn { background: red; }
+.decrypt-btn { background: blue; }
+</style>
+</head>
+<body>
+<div class="container">
+<h2>Kalkulator Sandi</h2>
+
+<label>Sandi:</label>
+<select id="cipher">
+<option value="vigenere">Vigenere</option>
+<option value="affine">Affine</option>
+<option value="playfair">Playfair</option>
+<option value="hill">Hill (2x2)</option>
+<option value="enigma">Enigma (simple)</option>
+</select>
+
+<label>Teks:</label>
+<textarea id="text"></textarea>
+
+<label>Kunci:</label>
+<input type="text" id="key">
+
+<button class="encrypt-btn" onclick="encrypt()">Enkripsi</button>
+<button class="decrypt-btn" onclick="decrypt()">Dekripsi</button>
+
+<h3>Hasil:</h3>
+<textarea id="result" readonly></textarea>
+</div>
+
+<script>
+function cleanText(text) {
+    return text.toUpperCase().replace(/[^A-Z]/g, "");
+}
+
+// Vigenere
+function vigenere(text, key, decrypt=false) {
+    text = cleanText(text);
+    key = cleanText(key);
+    let result = "";
+    for (let i = 0; i < text.length; i++) {
+        let t = text.charCodeAt(i) - 65;
+        let k = key.charCodeAt(i % key.length) - 65;
+        let val = decrypt ? (t - k + 26) % 26 : (t + k) % 26;
+        result += String.fromCharCode(val + 65);
+    }
+    return result;
+}
+
+// Affine
+function modInverse(a, m) {
+    for (let x = 1; x < m; x++) {
+        if ((a * x) % m === 1) return x;
+    }
+    return 1;
+}
+
+function affine(text, key, decrypt=false) {
+    let [a, b] = key.split(",").map(Number);
+    text = cleanText(text);
+    let result = "";
+    let a_inv = modInverse(a, 26);
+
+    for (let char of text) {
+        let x = char.charCodeAt(0) - 65;
+        let val = decrypt ? (a_inv * (x - b + 26)) % 26 : (a * x + b) % 26;
+        result += String.fromCharCode(val + 65);
+    }
+    return result;
+}
+
+// Playfair (simplified)
+function playfair(text, key, decrypt=false) {
+    key = cleanText(key.replace("J", "I"));
+    let matrix = [];
+    let used = new Set();
+
+    for (let c of key + "ABCDEFGHIKLMNOPQRSTUVWXYZ") {
+        if (!used.has(c)) {
+            matrix.push(c);
+            used.add(c);
+        }
+    }
+
+    function find(c) {
+        let idx = matrix.indexOf(c);
+        return [Math.floor(idx/5), idx%5];
+    }
+
+    text = cleanText(text).replace("J","I");
+    let pairs = [];
+    for (let i=0; i<text.length; i+=2) {
+        let a = text[i];
+        let b = text[i+1] || 'X';
+        if (a === b) b = 'X';
+        pairs.push([a,b]);
+    }
+
+    let res = "";
+    for (let [a,b] of pairs) {
+        let [r1,c1] = find(a);
+        let [r2,c2] = find(b);
+
+        if (r1 === r2) {
+            res += matrix[r1*5 + (c1 + (decrypt?4:1))%5];
+            res += matrix[r2*5 + (c2 + (decrypt?4:1))%5];
+        } else if (c1 === c2) {
+            res += matrix[((r1 + (decrypt?4:1))%5)*5 + c1];
+            res += matrix[((r2 + (decrypt?4:1))%5)*5 + c2];
+        } else {
+            res += matrix[r1*5 + c2];
+            res += matrix[r2*5 + c1];
+        }
+    }
+    return res;
+}
+
+// Hill Cipher 2x2
+function hill(text, key, decrypt=false) {
+    text = cleanText(text);
+    if (text.length % 2 !== 0) text += 'X';
+
+    let k = key.split(",").map(Number);
+    let res = "";
+
+    for (let i=0; i<text.length; i+=2) {
+        let a = text.charCodeAt(i)-65;
+        let b = text.charCodeAt(i+1)-65;
+
+        let x = (k[0]*a + k[1]*b) % 26;
+        let y = (k[2]*a + k[3]*b) % 26;
+
+        res += String.fromCharCode(x+65) + String.fromCharCode(y+65);
+    }
+    return res;
+}
+
+// Simple Enigma (Caesar shifting rotors)
+function enigma(text, key, decrypt=false) {
+    text = cleanText(text);
+    let shift = key.length % 26;
+    let res = "";
+
+    for (let i=0; i<text.length; i++) {
+        let x = text.charCodeAt(i)-65;
+        let val = decrypt ? (x - shift + 26)%26 : (x + shift)%26;
+        res += String.fromCharCode(val+65);
+        shift = (shift + 1) % 26;
+    }
+    return res;
+}
+
+function encrypt() {
+    process(false);
+}
+
+function decrypt() {
+    process(true);
+}
+
+function process(decryptMode) {
+    let cipher = document.getElementById("cipher").value;
+    let text = document.getElementById("text").value;
+    let key = document.getElementById("key").value;
+    let result = "";
+
+    if (cipher === "vigenere") result = vigenere(text, key, decryptMode);
+    else if (cipher === "affine") result = affine(text, key, decryptMode);
+    else if (cipher === "playfair") result = playfair(text, key, decryptMode);
+    else if (cipher === "hill") result = hill(text, key, decryptMode);
+    else if (cipher === "enigma") result = enigma(text, key, decryptMode);
+
+    document.getElementById("result").value = result;
+}
+</script>
+</body>
+</html>
